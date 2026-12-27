@@ -566,6 +566,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if m:
             _LOGGER.info("Archief: %d toegangsfoto's zonder toegang gewist", m)
 
+    # 27/12/2026: melden als een Akuvox plots een ander certificaat toont; de deur blijft altijd werken
+    from homeassistant.util.ssl import client_context_no_verify
+    from .certificaat import ELKE as CERT_ELKE, CertificaatWacht
+    from .melding import alarm as _alarm
+    wacht = data["certificaten"] = CertificaatWacht(hass, client_context_no_verify(), lambda sleutel, tekst: _alarm(
+        hass, tekst, title="Btechnics Toegang: ander certificaat", notification_id=f"btechnics_toegang_cert_{sleutel}"))
+
+    async def _certificaten(_now=None):
+        for ak in aks:
+            if ak.aan:
+                deur = reg.data["deuren"].get(ak.deur_id) or {}
+                await wacht.async_controleer(f"akuvox{ak.nr}", f"Akuvox {deur.get('naam') or ak.nr}", ak.ip)
+    entry.async_create_background_task(hass, _certificaten(), "btechnics_toegang certificaten")
+    entry.async_on_unload(async_track_time_interval(hass, _certificaten, CERT_ELKE))
+
     entry.async_on_unload(async_track_time_interval(hass, _planner, timedelta(minutes=1)))
     entry.async_on_unload(async_track_time_interval(hass, _akuvox_log, timedelta(seconds=5)))
     entry.async_on_unload(async_track_time_interval(hass, _opruimen, timedelta(hours=12)))
