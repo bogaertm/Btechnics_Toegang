@@ -4,6 +4,10 @@ on:
   push:
     tags: ["gezicht-v*"]
   workflow_dispatch:
+    inputs:
+      versie:
+        description: 'Versie van de image, bv. 0.3.1 (werkt :latest niet bij)'
+        required: true
 
 permissions:
   contents: read
@@ -21,7 +25,14 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: versie
-        run: echo "tag=${GITHUB_REF_NAME#gezicht-v}" >> "$GITHUB_OUTPUT"
+        env:
+          INVOER: ${{ inputs.versie }}
+        run: |
+          v="${INVOER:-${GITHUB_REF_NAME#gezicht-v}}"
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "geen geldige versie"; exit 1; }
+          grep -qx "VERSIE = \"$v\"" gezichtsserver/btx_gezicht/__main__.py || { echo "versie past niet bij de code"; exit 1; }
+          echo "tag=$v" >> "$GITHUB_OUTPUT"
+          [ "$GITHUB_EVENT_NAME" = push ] && echo "latest=ghcr.io/bogaertm/btx-gezichtsserver:latest" >> "$GITHUB_OUTPUT" || true
       - uses: docker/build-push-action@v6
         with:
           context: gezichtsserver
@@ -32,4 +43,4 @@ jobs:
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
           tags: |
             ghcr.io/bogaertm/btx-gezichtsserver:${{ steps.versie.outputs.tag }}
-            ghcr.io/bogaertm/btx-gezichtsserver:latest
+            ${{ steps.versie.outputs.latest }}
