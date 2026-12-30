@@ -805,7 +805,7 @@ class Register:
         return nieuw
 
     def gezicht_zetten(self, p: dict, huidige_pin: str, pakket: dict, vertrouwd: bool = False) -> dict:
-        if not self._portaal_mag(p):
+        if not self.portaal_mag(p):
             raise ToegangFout("Je toegang is nu niet actief.")
         if not vertrouwd:
             self._portaal_controle(p, huidige_pin)
@@ -1074,7 +1074,7 @@ class Register:
         sleutel = f"{werk_id}.{tot}"
         if sleutel in gebruikt:
             raise ToegangFout("Deze link werd al gebruikt. Open hem opnieuw vanuit Work.")
-        p = next((x for x in self.data["personen"].values() if x.get("werk_id") == werk_id and self._portaal_mag(x)), None)
+        p = next((x for x in self.data["personen"].values() if x.get("werk_id") == werk_id and self.portaal_mag(x)), None)
         if not p:
             raise ToegangFout("Je hebt nu geen toegang. Vraag het aan je verantwoordelijke.")
         gebruikt[sleutel] = tot
@@ -1088,7 +1088,7 @@ class Register:
         return token
 
     @staticmethod
-    def _portaal_mag(p: dict) -> bool:
+    def portaal_mag(p: dict) -> bool:
         """Actief, of geblokkeerd enkel omdat de geldigheid nog moet beginnen."""
         return p["status"] == "active" or (p["status"] == "blocked" and p.get("until") and p.get("until") == p.get("valid_from"))
 
@@ -1103,7 +1103,7 @@ class Register:
         sessie = self.__dict__.get("_sessies", {}).get(h)
         if sessie and sessie["tot"] > time.time() and sessie["pid"] in self.data["personen"]:
             p = self.data["personen"][sessie["pid"]]
-            return ("persoon", p) if self._portaal_mag(p) else None
+            return ("persoon", p) if self.portaal_mag(p) else None
         for u in self.data["uitnodigingen"].values():
             if secrets.compare_digest(u["hash"], h):
                 return "uitnodiging", u
@@ -1160,7 +1160,7 @@ class Register:
     def portaal_wijzigen(self, p: dict, huidige_pin: str, *, telefoon: str | None = None, email: str | None = None,
                          nieuwe_pin: str | None = None, vertrouwd: bool = False) -> dict:
         """Wijziging vanuit het eigen portaal: met de huidige code, of zonder als de medewerker via Work kwam."""
-        if not self._portaal_mag(p):
+        if not self.portaal_mag(p):
             raise ToegangFout("Je toegang is nu niet actief. Vraag het aan je verantwoordelijke.")
         if not vertrouwd:
             self._portaal_controle(p, huidige_pin)

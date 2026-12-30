@@ -220,6 +220,30 @@ async def test_portaal(hass_klaar, hass_ws_client, hass_client_no_auth):
     assert not os.path.exists(hass.config.path("btechnics_toegang/fotos", f"{p['id']}.jpg"))
 
 
+async def test_portaal_geblokkeerd_leest_niets(hass_klaar, hass_ws_client, hass_client_no_auth):
+    """Een geblokkeerde persoon ziet via zijn vaste link geen gegevens of foto; na deblokkeren of bij een begin later wel."""
+    hass = hass_klaar
+    ws = await hass_ws_client(hass)
+    r = await _ws(ws, 1, type=f"{DOMAIN}/uitnodiging", doors=[_deur(hass, "Magazijn")])
+    pad = r["result"]["url"][r["result"]["url"].index("/api/"):]
+    client = await hass_client_no_auth()
+    r = await client.post(pad + "/aanmelden", json={"voornaam": "Tom", "achternaam": "Maes", "telefoon": "+32471111111", "email": "t@m.be",
+                                                    "akkoord": True, "pin": "740163", "pin2": "740163", "foto": JPEG})
+    url = (await r.json())["url"]
+    eigen = url[url.index("/api/"):]
+    reg = _reg(hass)
+    p = [x for x in reg.data["personen"].values() if x["naam"] == "Tom Maes"][0]
+    reg.blokkeren("test", p["id"])
+    r = await client.get(eigen + "/info")
+    tekst = await r.text()
+    assert r.status == 403 and "niet actief" in tekst and "32471111111" not in tekst and "Maes" not in tekst
+    assert (await client.get(eigen + "/foto")).status == 404
+    reg.deblokkeren("test", p["id"])
+    assert (await client.get(eigen + "/info")).status == 200 and (await client.get(eigen + "/foto")).status == 200
+    reg.geldigheid("test", p["id"], valid_from="2099-01-01T08:00")
+    assert p["status"] == "blocked" and (await client.get(eigen + "/info")).status == 200
+
+
 async def test_portaal_te_veel_fouten(hass_klaar, hass_ws_client, hass_client_no_auth):
     hass = hass_klaar
     ws = await hass_ws_client(hass)
