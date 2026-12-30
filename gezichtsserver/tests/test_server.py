@@ -531,4 +531,4 @@ def test_camera_opties():
     import inspect
     bron = inspect.getsource(hoofd.Camera.run)
     assert "rtsp_transport;tcp|timeout;10000000" in bron and "stimeout" not in bron
-    assert hoofd.VERSIE == "0.3.0"
+    assert hoofd.VERSIE == "0.3.1"

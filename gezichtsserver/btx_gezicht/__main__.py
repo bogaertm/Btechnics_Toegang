@@ -21,7 +21,7 @@ from .beslissing import Beslisser, Instellingen
 from .ha import HA, wacht_tot
 from .herkenning import Herkenner
 
-VERSIE = "0.3.0"
+VERSIE = "0.3.1"
 LOG = logging.getLogger("btx")
 
 
