@@ -143,6 +143,9 @@ class PortaalInfo(_PortaalView):
                                "valid_from": obj.get("valid_from"), "valid_until": obj.get("valid_until"),
                                "schema": obj.get("schema") or [], "verloopt": obj["verloopt"]})
         p = obj
+        if not reg.portaal_mag(p):   # v0.15.5: wie geblokkeerd is, leest via zijn vaste link geen gegevens meer
+            return self._antw({**basis, "soort": "ongeldig", "fout": "Je toegang is nu niet actief. Vraag het aan je verantwoordelijke."},
+                              HTTPStatus.FORBIDDEN)
         recent = await hass.async_add_executor_job(hass.data[DOMAIN]["toegang"].archief.voor_persoon, p["id"], 10)
         return self._antw({**basis, "soort": "persoon", "vertrouwd": reg.portaal_vertrouwd(token), "voornaam": p.get("voornaam", ""), "achternaam": p.get("achternaam", ""),
                            "naam": p["naam"], "telefoon": p.get("telefoon", ""), "email": p.get("email", ""),
@@ -280,7 +283,7 @@ class PortaalFoto(_PortaalView):
     async def get(self, request: web.Request, token: str) -> web.Response:
         hass = request.app[KEY_HASS]
         gevonden = self._zoek(request, token)
-        if not gevonden or gevonden[0] != "persoon":
+        if not gevonden or gevonden[0] != "persoon" or not self._reg(request).portaal_mag(gevonden[1]):
             return web.Response(status=HTTPStatus.NOT_FOUND)
         data = await hass.async_add_executor_job(_lees, foto_pad(hass, gevonden[1]["id"]))
         if data is None:
