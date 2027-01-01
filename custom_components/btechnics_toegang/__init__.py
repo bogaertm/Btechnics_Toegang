@@ -566,6 +566,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if m:
             _LOGGER.info("Archief: %d toegangsfoto's zonder toegang gewist", m)
 
+        # profielfoto's van wie definitief verwijderd is (tot 0.15.5 bleven die staan na verwijderen in de kaart)
+        gekend = {f"{pid}.jpg" for pid in reg.data["personen"]}
+
+        def _profielfotos_weg():
+            import os
+            from .const import FOTO_MAP
+            map_ = hass.config.path(FOTO_MAP)
+            weg = [f for f in os.listdir(map_) if f.startswith("p_") and f.endswith(".jpg") and f not in gekend] if os.path.isdir(map_) else []
+            for f in weg:
+                os.remove(os.path.join(map_, f))
+            return len(weg)
+        w = await hass.async_add_executor_job(_profielfotos_weg)
+        if w:
+            _LOGGER.info("Portaal: %d profielfoto's van verwijderde personen gewist", w)
+
     # 27/12/2026: melden als een Akuvox plots een ander certificaat toont; de deur blijft altijd werken
     from homeassistant.util.ssl import client_context_no_verify
     from .certificaat import ELKE as CERT_ELKE, CertificaatWacht

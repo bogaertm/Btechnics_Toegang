@@ -975,10 +975,13 @@ class Register:
 
     def tablet_status(self, tablet: dict, status: dict) -> str | None:
         """Geeft een foutmelding over de publieke sleutel terug, of None."""
-        tablet["status"] = {k: status.get(k) for k in ("app_versie", "version_code", "versie", "log_wachtrij", "batterij", "nfc",
+        # enkel losse waarden, kort: dit komt in de kaart van de beheerder
+        def los(v):
+            return v if v is None or isinstance(v, (bool, int, float)) else v[:80] if isinstance(v, str) else None
+        tablet["status"] = {k: los(status.get(k)) for k in ("app_versie", "version_code", "versie", "log_wachtrij", "batterij", "nfc",
                                                        "schema", "personen", "gezichten", "laatste_lijst", "echtheid")}
         if status.get("app_versie"):
-            tablet["app_versie"] = status["app_versie"]
+            tablet["app_versie"] = str(status["app_versie"])[:80]
         tablet["laatst"] = _iso(_nu())
         tablet["laatst_mono"] = time.monotonic()
         self._bewaar()
@@ -1174,10 +1177,24 @@ class Register:
         self.gewijzigd()
         return p
 
+    PIN_WISSELS_MAX = 10   # codekeuzes (gelukt en geweigerd samen) per 24 uur: ook gelukte verraden welk begin nog vrij is
     PIN_POGINGEN_MAX = 5   # geweigerde nieuwe codes per uur in het portaal (anders kan men codes van anderen afleiden)
 
     def _nieuwe_pin_portaal(self, p: dict, nieuwe_pin: str) -> str:
         nu = time.time()
+        if pin_norm(nieuwe_pin) == p.get("pin"):   # dezelfde code opnieuw bewaren zegt niets over anderen
+            return p["pin"]
+        wissels = [t for t in p.get("pin_wissels", []) if t > nu - 86400]
+        if len(wissels) >= self.PIN_WISSELS_MAX:
+            raise ToegangFout("Je koos vandaag al te vaak een nieuwe code. Probeer morgen opnieuw, of laat je verantwoordelijke een code kiezen.")
+        p["pin_wissels"] = wissels + [nu]
+        self._bewaar()
+        if len(p["pin_wissels"]) >= self.PIN_WISSELS_MAX:
+            from .melding import alarm
+            alarm(
+                self.hass, f"**{p['naam']}** koos in het portaal {self.PIN_WISSELS_MAX} keer een nieuwe code in 24 uur. "
+                "Nieuwe codes kiezen kan pas later weer.", title="Btechnics Toegang: portaal",
+                notification_id=f"{DOMAIN}_pinwissels_{p['id']}")
         pogingen = [t for t in p.get("pin_pogingen", []) if t > nu - 3600]
         if len(pogingen) >= self.PIN_POGINGEN_MAX:
             raise ToegangFout("Te veel geweigerde codes. Probeer binnen een uur opnieuw, of laat je verantwoordelijke een code kiezen.")
