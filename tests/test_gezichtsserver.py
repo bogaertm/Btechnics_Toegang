@@ -77,6 +77,11 @@ async def test_gezichtsserver(hass_klaar, hass_ws_client, hass_client_no_auth):
     # onbekende persoon: geweigerd, deur blijft dicht
     r = await client.post(f"{API}/open", headers=kop, json={"methode": "gezicht", "persoon_id": "p_bestaatniet", "log": False, "score": 0.9})
     assert r.status == 403 and (await r.json())["reden"] == "onbekend" and len(oproepen) == 1
+    # codecontrole 2/1/2027: na het intrekken van de toestemming opent ook een server met een oude lijst niet meer
+    reg = _reg(hass)
+    reg.data["personen"][pid]["gezicht"] = None
+    r = await client.post(f"{API}/open", headers=kop, json={"methode": "gezicht", "persoon_id": pid, "log": False, "score": 0.83})
+    assert r.status == 403 and (await r.json())["reden"] == "onbekend" and len(oproepen) == 1
 
 
 async def test_doorzetten_zonder_nieuwe_scan(hass_klaar, hass_ws_client, hass_client_no_auth):

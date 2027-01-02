@@ -242,6 +242,7 @@ ACTIES = ["add", "validity", "update", "block", "unblock", "retire", "restore", 
 })
 @websocket_api.async_response
 async def ws_manage_action(hass, connection, msg):
+    from .portaal import foto_wissen   # hier, anders een kring: portaal importeert websocket
     reg, wie, a = _reg(hass), _wie(connection), msg["action"]
     leeg = lambda k: msg.get(k) or None  # noqa: E731
     try:
@@ -273,8 +274,10 @@ async def ws_manage_action(hass, connection, msg):
                 reg.herstellen(wie, pid, leeg("valid_until"))
             elif a == "forget":
                 reg.vergeten(wie, pid)
+                await foto_wissen(hass, pid)
             elif a == "remove":
                 reg.verwijderen(wie, pid)
+                await foto_wissen(hass, pid)
             elif a == "face_remove":
                 reg.gezicht_wissen(wie, pid)
             res = {"id": pid}

@@ -29,6 +29,7 @@ from requests.adapters import HTTPAdapter
 from .herkenning import VERSIE
 
 LOG = logging.getLogger("btx.ha")
+AFDRUK_LENGTE, AFDRUK_MAX = 192, 8   # MobileFaceNet; HA kent hetzelfde maximum (GEZICHT_MAX)
 OAEP = padding.OAEP(mgf=padding.MGF1(hashes.SHA1()), algorithm=hashes.SHA1(), label=None)
 API = "/api/btechnics_toegang"
 
@@ -217,6 +218,9 @@ class HA:
         if klaar.get("versie") != VERSIE:
             raise ValueError(f"versie {klaar.get('versie')} past niet bij {VERSIE}")
         a = np.stack([np.frombuffer(base64.b64decode(x), "<f4") for x in klaar["afdrukken"]]).astype(np.float32)
+        # Een pakket met een verkeerde vorm legde de herkenning voor iedereen stil: enkel deze persoon overslaan.
+        if a.ndim != 2 or a.shape[1] != AFDRUK_LENGTE or len(a) > AFDRUK_MAX or not np.isfinite(a).all() or not np.linalg.norm(a, axis=1).all():
+            raise ValueError(f"afdrukken hebben een verkeerde vorm {a.shape}")
         return a / np.linalg.norm(a, axis=1, keepdims=True)
 
     def herverpakken(self) -> int:
