@@ -4,12 +4,14 @@ import re
 from datetime import timedelta
 from pathlib import Path
 
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from homeassistant.util import dt as dt_util
 
 from custom_components.btechnics_toegang.const import DOMAIN
 from custom_components.btechnics_toegang.portaal import foto_pad
+from custom_components.btechnics_toegang.register import ToegangFout
 
 API = "/api/btechnics_toegang"
 
@@ -60,14 +62,30 @@ async def test_foto_weg_bij_definitief_verwijderen(hass, hass_ws_client):
         await ws.send_json({"id": i + 1, "type": f"{DOMAIN}/manage/action", "action": actie, "entry": p["id"]})
         assert (await ws.receive_json())["success"]
         assert not pad.exists(), actie
-    # wezen van vroeger gaan weg bij het opruimen, de foto van wie er nog is blijft
-    blijft = reg.toevoegen("t", naam="Blijft", deuren=[d["id"]])
-    goed, wees = Path(foto_pad(hass, blijft["id"])), Path(foto_pad(hass, "p_bestaatniet"))
-    goed.write_bytes(b"jpg")
-    wees.write_bytes(b"jpg")
+
+
+async def test_geen_opkuis_kan_foto_van_een_ander_wissen(hass):
+    """Nazicht PR 4: een onleesbaar register wordt leeg geladen. Een opkuis op basis van dat register wiste alle foto's."""
+    reg, d = await _opzetten(hass)
+    p = reg.toevoegen("t", naam="Blijft", deuren=[d["id"]])
+    pad = Path(foto_pad(hass, p["id"]))
+    pad.parent.mkdir(parents=True, exist_ok=True)
+    pad.write_bytes(b"jpg")
+    reg.data["personen"].clear()
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(hours=12, minutes=1))
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert goed.exists() and not wees.exists()
+    assert pad.exists()
+
+
+async def test_vijf_weigeringen_geven_geen_dagslot(hass):
+    reg, d = await _opzetten(hass)
+    p = reg.toevoegen("t", naam="Zoekt", pin="740163", deuren=[d["id"]])
+    reg.toevoegen("t", naam="Collega", pin="583920", deuren=[d["id"]])
+    for code in ["583920"] * 5 + ["2071"] * 6 + ["1"] * 6:   # eerst 5 keer geweigerd, dan blijven proberen tijdens het uurslot
+        with pytest.raises(ToegangFout):
+            reg._nieuwe_pin_portaal(p, code)
+    p["pin_pogingen"] = [t - 3601 for t in p["pin_pogingen"]]
+    assert reg._nieuwe_pin_portaal(p, "2071") == "2071"
 
 
 async def test_status_van_een_tablet_is_geen_html(hass):
@@ -76,6 +94,8 @@ async def test_status_van_een_tablet_is_geen_html(hass):
     reg.tablet_status(t, {"log_wachtrij": ["<img src=x onerror=alert(1)>"], "versie": 7, "batterij": {"a": 1}, "app_versie": "1.64"})
     assert t["status"]["log_wachtrij"] is None and t["status"]["batterij"] is None
     assert t["status"]["versie"] == 7 and t["status"]["app_versie"] == "1.64"
+    reg.tablet_status(t, {"echtheid": {"camera_ok": True, "fouten": 2, "x": ["<b>"]}})
+    assert t["status"]["echtheid"] == {"camera_ok": True, "fouten": 2, "x": None}   # meting van de gezichtsserver blijft
     # elke tekst uit t.status in de kaart loopt door esc(), behalve wat eerst op getal nagekeken is
     js = (Path(os.path.dirname(__file__)).parent / "custom_components/btechnics_toegang/frontend/btechnics-toegang.js").read_text()
     los = set(re.findall(r"\$\{t\.status\.(\w+)\}", js))

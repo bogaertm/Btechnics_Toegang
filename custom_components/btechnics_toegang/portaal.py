@@ -321,4 +321,6 @@ async def foto_wissen(hass, pid: str) -> None:
             os.remove(foto_pad(hass, pid))
         except FileNotFoundError:
             pass
+        except OSError as e:   # de persoon is dan al weg: geen fout tonen, wel bewaren welk bestand bleef staan
+            _LOGGER.error("Profielfoto van %s kon niet gewist worden: %s", pid, e)
     await hass.async_add_executor_job(_weg)

@@ -268,6 +268,8 @@ class OpenView(_TabletView):
                 reden = "verlopen" if persoon["status"] == "retired" else "buiten_schema"
             elif (persoon.get("valid_until") or "") and dt_util.parse_datetime(persoon["valid_until"]) <= dt_util.now():
                 reden = "verlopen"   # nog voor de planner langskomt
+            elif methode == "gezicht" and not persoon.get("gezicht"):
+                reden = "onbekend"   # toestemming ingetrokken: ook een server met een oude lijst opent niet meer
             else:
                 reden = reden_geweigerd({"schema": persoon["schema"]}, dt_util.now())
         # De tablet schrijft zelf een logregel; HA registreert enkel wat het zelf besliste als de tablet

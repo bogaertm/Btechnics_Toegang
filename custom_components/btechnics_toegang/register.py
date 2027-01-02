@@ -980,6 +980,9 @@ class Register:
             return v if v is None or isinstance(v, (bool, int, float)) else v[:80] if isinstance(v, str) else None
         tablet["status"] = {k: los(status.get(k)) for k in ("app_versie", "version_code", "versie", "log_wachtrij", "batterij", "nfc",
                                                        "schema", "personen", "gezichten", "laatste_lijst", "echtheid")}
+        meting = status.get("echtheid")   # de gezichtsserver stuurt hier een plat object met meetwaarden
+        if isinstance(meting, dict):
+            tablet["status"]["echtheid"] = {str(k)[:40]: los(v) for k, v in list(meting.items())[:80]}
         if status.get("app_versie"):
             tablet["app_versie"] = str(status["app_versie"])[:80]
         tablet["laatst"] = _iso(_nu())
@@ -1184,20 +1187,21 @@ class Register:
         nu = time.time()
         if pin_norm(nieuwe_pin) == p.get("pin"):   # dezelfde code opnieuw bewaren zegt niets over anderen
             return p["pin"]
-        wissels = [t for t in p.get("pin_wissels", []) if t > nu - 86400]
-        if len(wissels) >= self.PIN_WISSELS_MAX:
-            raise ToegangFout("Je koos vandaag al te vaak een nieuwe code. Probeer morgen opnieuw, of laat je verantwoordelijke een code kiezen.")
-        p["pin_wissels"] = wissels + [nu]
-        self._bewaar()
-        if len(p["pin_wissels"]) >= self.PIN_WISSELS_MAX:
-            from .melding import alarm
-            alarm(
-                self.hass, f"**{p['naam']}** koos in het portaal {self.PIN_WISSELS_MAX} keer een nieuwe code in 24 uur. "
-                "Nieuwe codes kiezen kan pas later weer.", title="Btechnics Toegang: portaal",
-                notification_id=f"{DOMAIN}_pinwissels_{p['id']}")
         pogingen = [t for t in p.get("pin_pogingen", []) if t > nu - 3600]
         if len(pogingen) >= self.PIN_POGINGEN_MAX:
             raise ToegangFout("Te veel geweigerde codes. Probeer binnen een uur opnieuw, of laat je verantwoordelijke een code kiezen.")
+        if PIN_MIN <= len(pin_norm(nieuwe_pin)) <= PIN_MAX:   # een te korte of te lange code verraadt niets en telt niet voor de dag
+            wissels = [t for t in p.get("pin_wissels", []) if t > nu - 86400]
+            if len(wissels) >= self.PIN_WISSELS_MAX:
+                raise ToegangFout("Je probeerde vandaag al te veel nieuwe codes. Probeer morgen opnieuw, of laat je verantwoordelijke een code kiezen.")
+            p["pin_wissels"] = wissels + [nu]
+            self._bewaar()
+            if len(p["pin_wissels"]) >= self.PIN_WISSELS_MAX:
+                from .melding import alarm
+                alarm(
+                    self.hass, f"**{p['naam']}** koos of probeerde in het portaal {self.PIN_WISSELS_MAX} keer een nieuwe code in 24 uur. "
+                    "Nieuwe codes kiezen kan pas later weer.", title="Btechnics Toegang: portaal",
+                    notification_id=f"{DOMAIN}_pinwissels_{p['id']}")
         try:
             return self.controleer_pin(nieuwe_pin, behalve=p["id"], streng=True)
         except ToegangFout:

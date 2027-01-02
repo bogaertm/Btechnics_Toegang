@@ -57,6 +57,26 @@ def test_ontsleutelen(tmp_path):
     assert stat.S_IMODE(os.stat(tmp_path / "staat.json").st_mode) == 0o600
 
 
+def test_afdruk_met_verkeerde_vorm(tmp_path):
+    """Codecontrole 2/1/2027: een pakket van 191 waarden werd aanvaard en legde de herkenning voor iedereen stil."""
+    ha = HA("https://127.0.0.1:1", tmp_path, "Test", "0")
+    pub = serialization.load_der_public_key(base64.b64decode(ha.pubkey))
+
+    def pakket(af):
+        sleutel, iv, aad = AESGCM.generate_key(256), os.urandom(12), "x"
+        klaar = json.dumps({"versie": "mfn112-arcface5-v1", "afdrukken": [base64.b64encode(x.tobytes()).decode() for x in af]}).encode()
+        return {"pubkey_id": ha.pubkey_id, "sleutel": base64.b64encode(pub.encrypt(sleutel, OAEP)).decode(), "aad": aad,
+                "iv": base64.b64encode(iv).decode(), "data": base64.b64encode(AESGCM(sleutel).encrypt(iv, klaar, aad.encode())).decode()}
+
+    goed = np.ones((3, 192), "<f4")
+    nan = goed.copy()
+    nan[0, 0] = np.nan
+    assert ha.ontsleutel(pakket(goed)).shape == (3, 192)
+    for slecht in (np.ones((3, 191), "<f4"), np.ones((40, 192), "<f4"), nan, np.zeros((3, 192), "<f4")):
+        with pytest.raises(ValueError):
+            ha.ontsleutel(pakket(slecht))
+
+
 class NepH:
     """Herkenner zonder modellen: afdruk en echtheid komen uit het gezicht zelf."""
     def afdruk(self, rgb, g):
